@@ -2,20 +2,21 @@ package org.example.demo
 
 // halcyon
 
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.runtime.snapshots.SnapshotStateMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import tigase.halcyon.core.Halcyon
 import tigase.halcyon.core.builder.createHalcyon
-import tigase.halcyon.core.xmpp.JID
+import tigase.halcyon.core.requests.Request
 import tigase.halcyon.core.xmpp.modules.MessageReceivedEvent
 import tigase.halcyon.core.xmpp.modules.muc.MUCModule
+import tigase.halcyon.core.xmpp.stanzas.Message
 import tigase.halcyon.core.xmpp.stanzas.MessageType
 import tigase.halcyon.core.xmpp.toBareJID
-
+import tigase.halcyon.core.xmpp.toJID
 
 @Serializable
 data class Config(
@@ -24,21 +25,21 @@ data class Config(
     val prejoin: List<String>?
 )
 
-data class UIState(
-    val openChat: MutableState<Chat?>,
-    val chats: MutableList<Chat>,
-    val chatsByJID: SnapshotStateMap<String, Chat>
-)
+
+class Account(
+    private val config: Config,
+    private val scope: CoroutineScope
+) {
+    val userJID: String get() = config.jid
+
+    private var halcyon: Halcyon? = null
+
+    // A broadcast stream for incoming stanzas
+    private val _incomingMessages = MutableSharedFlow<Message>()
+    val incomingMessages: SharedFlow<Message> = _incomingMessages.asSharedFlow()
 
 
-class Account(s: UIState) {
-    val state = s
-    var halcyon: Halcyon? = null
-
-    //        val botScope = CoroutineScope(Dispatchers.Default)
-    init {
-        val config = Json.decodeFromString<Config>(readConfigFile("/home/joseph/Documents/xmpp-bot/demo/config.json"))
-
+    fun connect() {
         halcyon = createHalcyon {
             install(MUCModule)
             auth {
@@ -47,63 +48,70 @@ class Account(s: UIState) {
             }
         }
 
-        halcyon!!.eventBus.register(MessageReceivedEvent) {
-            val from = it.stanza.from!!.toString()
-            val body = it.stanza.body ?: return@register
-            val id = it.stanza.id ?: return@register
-            var chat = this.state.chatsByJID[from]
-            if (chat == null) {
-                println("chat is null")
-                chat = Chat(
-                    prettyName = from,
-                    jid = from,
-                    _messages = SnapshotStateList<OasisMessage>( ),
-                    account = this,
-                    replyingTo = mutableStateOf(null)
-                )
-                this.state.chatsByJID[from] = chat
-                this.state.chats.add(chat)
-            } else {
-                println("chat with $from already exists")
+        halcyon?.eventBus?.register(MessageReceivedEvent) { event ->
+            // Emit to anyone listening without blocking the Halcyon event loop
+            scope.launch {
+                _incomingMessages.emit(event.stanza)
             }
-            chat.addMessage(
-                OasisMessage("Gay person", it.stanza, chat)
-            )
-//            chatWindow.add("from:$from, body:$body")
         }
 
-        halcyon!!.connect()
+        halcyon?.connect()
     }
 
-    fun sendText(t: JID, text: String) {
+    fun sendMessage(msg: OasisMessage): Request<Unit, Message> {
+        var stanzaBuilder = halcyon.PrepareMsgSkeleton(
+            msg.to.toJID(),
+            MessageType.Chat, // TODO
+            msg.id
+        )
 
-        val openChat = this.state.openChat.value
-
-        val replyTo = openChat?.replyingTo?.value
-        println("reply $replyTo")
-        this.state.openChat.value?.replyingTo?.value = null
-
-        val msg = halcyon!!.request.message {
-            to = t
-            type = MessageType.Chat // TODO
-            body = text
-        }
-
-        if (replyTo != null) {
-            msg.setReply(
-                replyTo.underlyingMessage.id!!,
-                replyTo.underlyingMessage.from?.toString() ?: replyTo.underlyingMessage.to?.toString() ?: "",
-                replyTo.underlyingMessage.body
+        val replyIdentifier = msg.replyingTo
+        if (replyIdentifier != null) {
+            stanzaBuilder = stanzaBuilder.setReplyData(
+                replyIdentifier.id,
+                replyIdentifier.JID
             )
         }
 
-        val sentMsg = msg.send()
+        for (bodyPart in msg.bodyParts) {
+            stanzaBuilder = when (bodyPart) {
+                is OasisMessageBody.Text -> stanzaBuilder.AddPart(bodyPart.text)
+                is OasisMessageBody.Reply -> {
+                    val txt = bodyPart.fallbackText?.split("\n")
+                        ?.joinToString("\n> ", "> ", "\n")
 
-        val relevantChat = openChat ?: this.state.chatsByJID[sentMsg.jid.toString()]
-        ?: throw RuntimeException("Cannot find a relevant chat to add to history")
+                    if (txt != null)
+                        stanzaBuilder.AddPart(txt, ReplyNS)
+                    else
+                        stanzaBuilder // Noop
+                }
+            }
+        }
 
-        relevantChat.addMessage(
-            OasisMessage("you", sentMsg.stanza, relevantChat)
-        )
+        return stanzaBuilder.send()
     }
 }
+
+// Explicit arguments instead of guessing from UI state
+//    fun sendText(
+//        to: JID,
+//        text: String,
+//        replyToId: String? = null,
+//        replyToJid: String? = null
+//    ): Message? {
+//        val h = halcyon ?: return null
+//
+//        val msg = h.request.message {
+//            this.to = to
+//            this.type = MessageType.Chat
+//            this.body = text
+//        }
+//
+//        if (replyToId != null && replyToJid != null) {
+//            msg.setReply(replyToId, replyToJid, null)
+//        }
+//
+//        val sent = msg.send()
+//        return sent.stanza
+//    }
+//}

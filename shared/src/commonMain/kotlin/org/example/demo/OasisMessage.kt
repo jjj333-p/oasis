@@ -1,133 +1,158 @@
 package org.example.demo
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color.Companion.Red
-import androidx.compose.ui.unit.dp
 import tigase.halcyon.core.xmpp.stanzas.Message
+import kotlin.math.max
 
 const val ReplyNS = "urn:xmpp:reply:0"
 
 data class fallbackRange(
-    val forNS: String,
+    val forNS: String?,
     val start: Int,
     val end: Int
 )
 
+sealed interface OasisMessageBody {
+    data class Text(
+        val text: String,
+    ) : OasisMessageBody
 
-class OasisMessage(
-    val displayFrom: String,
-    val underlyingMessage: Message,
-    val chat: Chat
-) {
+    data class Reply(
+        val fallbackText: String?,
+        val fallbackFrom: String?,
+        val message: OasisMessage?,
+    ) : OasisMessageBody
 
-    val thisMessage = this
-    var repliedMessage: OasisMessage? = null
+}
 
-    val cleanBody: String
+enum class IDType {
+    id, occupantID, stanzaID
+}
 
-    init {
-        val replyElement = underlyingMessage.getChildrenNS("reply", ReplyNS)
-        val replyJID = replyElement?.attributes?.getValue("to")
-        val replyID = replyElement?.attributes?.getValue("id")
+data class ReplyToIdentifier(
+    val id: String,
+    val type: IDType,
+    val JID: String
+)
 
-        val supportedFallbacks = mutableListOf<String>()
+data class OasisMessage(
+    val from: String?,
+    val to: String,
+    val id: String,
+    val replyingTo: ReplyToIdentifier?,
+    val bodyParts: List<OasisMessageBody>,
+    val plaintextBody: String,
+)
 
-        if (replyJID != null && replyID != null) {
-            supportedFallbacks.add(ReplyNS)
-            repliedMessage = chat.getMessageByID(replyID)
-        }
+fun String.unescapeXml(): String {
+    return this
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+}
 
-        val bodyChars = underlyingMessage.body?.toCharArray()
+// Returns the unpacked message and the ID used as an identifier
+fun Message.unpackToOasisMessage(accountName: String, fallbackFrom: String): OasisMessage {
+    val replyElement = this.getChildrenNS("reply", ReplyNS)
+    val replyJID = replyElement?.attributes?.getValue("to")
+    val replyID = replyElement?.attributes?.getValue("id")
+    val fromJID = this.from?.toString() ?: fallbackFrom
 
-        cleanBody = //underlyingMessage.body ?: ""
-            if (bodyChars != null) {
-                val fallbacks = underlyingMessage.getChildrenNS("urn:xmpp:fallback:0").filter {
-                    val rightName = it.name == "fallback"
-                    if (!rightName) return@filter false
+    val supportedFallbacks = mutableListOf<String>()
 
-                    val forNS = it.attributes["for"] ?: return@filter false
-                    if (!supportedFallbacks.contains(forNS)) return@filter false
-
-                    val forBody = it.getFirstChild("body") ?: return@filter false
-
-                    val end = forBody.attributes["end"]?.toIntOrNull() ?: return@filter false
-                    val start = forBody.attributes["start"]?.toIntOrNull() ?: return@filter false
-
-                    return@filter end > start
-                }.map {
-                    val forBody = it.getFirstChild("body")!!
-
-                    fallbackRange(
-                        it.attributes["for"]!!,
-                        forBody.attributes["start"]!!.toInt(),
-                        forBody.attributes["end"]!!.toInt()
-                    )
-                }
-                if (fallbacks.isNotEmpty()) {
-                    bodyChars.filterIndexed { index, ch ->
-                        val remove = fallbacks.any {
-                            it.start <= index && it.end > index
-                        }
-                        println("char=$ch; remove=$remove")
-                        !remove
-                    }.toCharArray().concatToString()
-                } else {
-                    underlyingMessage.body!!
-                }
-            } else {
-                ""
-            }
-
+    if (replyJID != null && replyID != null) {
+        supportedFallbacks.add(ReplyNS)
+//        repliedMessage = this.getMessageByID(replyID)
     }
 
-    @Composable
-    fun Display(nested: Boolean) {
-        println("Displaying, nested = $nested")
+    val bodyChars = this.body?.unescapeXml()?.toCharArray() ?: charArrayOf()
+//    val bodyParts = listOf<OasisMessageBody>()
 
-        val replyToDisplay = thisMessage.repliedMessage
+    // filter for valid fallbacks for a namespace we support
+    val fallbacks = this.getChildrenNS("urn:xmpp:fallback:0").filter {
+        val rightName = it.name == "fallback"
+        if (!rightName) return@filter false
 
-        // the message ui
-        Column(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            Text(
-                text = displayFrom,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).weight(1f)
+        val forNS = it.attributes["for"] ?: return@filter false
+        if (!supportedFallbacks.contains(forNS)) return@filter false
+
+        val forBody = it.getFirstChild("body") ?: return@filter false
+
+        val end = forBody.attributes["end"]?.toIntOrNull() ?: return@filter false
+        val start = forBody.attributes["start"]?.toIntOrNull() ?: return@filter false
+
+        // make sure the range makes sense
+        return@filter start in 0..<end && end in 1..bodyChars.size
+    // unpack to an easy to work with data structure
+    }.map {
+        val forBody = it.getFirstChild("body")!!
+
+        return@map fallbackRange(
+            it.attributes["for"],
+            forBody.attributes["start"]!!.toInt(),
+            forBody.attributes["end"]!!.toInt()
+        )
+
+        // sort while we're here
+    }.sortedBy { it.start }
+
+    // fill in gaps with a fallback for null (body that we will keep)
+    val ranges = mutableListOf<fallbackRange>()
+    for ((forNS, start, end) in fallbacks) {
+        val lastRange = ranges.lastOrNull()
+        if ((lastRange?.end ?: 0) < start) {
+            ranges.add(
+                fallbackRange(null, lastRange?.end ?: 0, start)
+            )
+        }
+        ranges.add(
+            fallbackRange(
+                forNS,
+                max((lastRange?.end ?: 0), start), // avoid overlapping
+                end
+            )
+        )
+    }
+    val lastRange = ranges.lastOrNull()
+    if ((lastRange?.end ?: 0) < bodyChars.size) {
+        ranges.add(
+            fallbackRange(null, (lastRange?.end ?: 0), bodyChars.size)
+        )
+    }
+
+    var plaintextBody = StringBuilder("")
+
+    val bodyParts = ranges.map {
+//        if (it.forNS == null) {
+        val txt = bodyChars.concatToString(it.start, it.end)
+        when (it.forNS) {
+            null -> {
+                plaintextBody.append(txt)
+
+                //return
+                OasisMessageBody.Text(txt)
+            }
+
+            ReplyNS -> OasisMessageBody.Reply(
+                txt,
+                replyJID,
+                null
             )
 
-            if (!nested && replyToDisplay != null) {
-                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    VerticalDivider(
-                        color = Red,
-                        thickness = 2.dp,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp)
-                    )
-                    replyToDisplay.Display(true)
-                }
-            }
-
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Text(
-//                text = "${displayFrom}: ${underlyingMessage.body}",
-                    text = cleanBody,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).weight(1f)
-                )
-                if (!nested)
-                    Button(
-                        onClick = {
-                            chat.replyingTo.value = thisMessage
-                            println(chat.replyingTo.value)
-                        },
-                        shape = MaterialTheme.shapes.medium,
-                        content = { Text("Reply") },
-                        enabled = true
-                    )
-            }
+            else -> OasisMessageBody.Text("<Missing Content>")
         }
-
     }
+
+    val toJidStr = this.to?.toString() ?: "Unknown JID"
+
+
+    return OasisMessage(
+        fromJID,
+        "$accountName ($toJidStr)",
+        this.id!!, //TODO
+        if (replyID == null) null else ReplyToIdentifier(replyID, IDType.id, replyJID ?: fromJID),
+        bodyParts,
+        plaintextBody.toString()
+    )
 }

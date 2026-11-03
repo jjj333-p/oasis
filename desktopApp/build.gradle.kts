@@ -43,3 +43,11 @@ configurations.all {
         }
     }
 }
+
+tasks.withType<JavaExec>().configureEach {
+    // Explicitly set the CWD to the root project or subproject
+    workingDir = rootProject.projectDir
+
+    // OR pass it as a system property or CLI arg:
+    systemProperty("oasis.config.path", rootProject.file("config.json").absolutePath)
+}
