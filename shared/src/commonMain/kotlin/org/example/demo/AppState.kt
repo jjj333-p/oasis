@@ -37,33 +37,33 @@ class AppState(
 
         val unpacked = stanza.unpackToOasisMessage(accountName, chatJID)
 
-        val relevantChat = chats.value[chatJID]//.getOrNull(fromJid)
+        chats.update { currentChats ->
+            val relevantChat = currentChats[chatJID]
 
-        if (relevantChat != null) {
-            relevantChat.addMessage(unpacked)
-        } else {
-            chats.update {
-                val chat = Chat(
-                    chatJID,
-                    MutableStateFlow(chatJID), //TODO: find a pretty name to use
-                    MutableStateFlow(listOf(unpacked)),
-                    MutableStateFlow(mapOf((unpacked.id to unpacked)))
-                )
+            // reuse data if possible or create new
+            val updatedChat = relevantChat?.copyWithNewMessage(unpacked) ?: Chat(
+                jid = chatJID,
+                prettyName = chatJID, // TODO: find a pretty name to use
+                messages = listOf(unpacked),
+                messagesByID = mapOf(unpacked.id to unpacked)
+            )
 
-                it + (chatJID to chat)
-            }
+            currentChats + (chatJID to updatedChat)
         }
     }
 
     fun sendMessage(msg: OasisMessage) {
         val account = accounts["Default"] ?: throw IllegalStateException("Default account is null")
-        val activeChat = chats.value[msg.to]
+
+        chats.update { currentChats ->
+            val activeChat = currentChats[msg.to] ?: throw IllegalStateException("Message is sent but no chat is open")
+            val updatedChat = activeChat.copyWithSentMessage(msg)
+
+            currentChats + (msg.to to updatedChat)
+        }
 
         scope.launch {
             account.sendMessage(msg)
         }
-
-        activeChat?.addMessage(msg)
-        activeChat?.replyingTo?.update { null }// Clear reply selection
     }
 }

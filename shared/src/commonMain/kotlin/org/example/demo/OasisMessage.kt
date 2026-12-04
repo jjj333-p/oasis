@@ -121,7 +121,7 @@ fun Message.unpackToOasisMessage(accountName: String, fallbackFrom: String): Oas
         )
     }
 
-    var plaintextBody = StringBuilder("")
+    val plaintextBody = StringBuilder("")
 
     val bodyParts = ranges.map {
 //        if (it.forNS == null) {

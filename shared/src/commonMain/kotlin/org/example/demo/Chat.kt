@@ -6,17 +6,29 @@ import kotlinx.coroutines.flow.update
 // TODO make immutable class
 data class Chat(
     val jid: String,
-    val prettyName: MutableStateFlow<String>,
-    var messages: MutableStateFlow<List<OasisMessage>> = MutableStateFlow(emptyList()),
-    val messagesByID: MutableStateFlow<Map<String, OasisMessage>> = MutableStateFlow(mapOf()),
-    val replyingTo: MutableStateFlow<OasisMessage?> = MutableStateFlow(null),
+    val prettyName: String,
+    var messages: List<OasisMessage> = emptyList(),
+    val messagesByID: Map<String, OasisMessage> = mapOf(),
+    val replyingTo: OasisMessage? = null,
 )
 
-fun Chat.addMessage(unpacked: OasisMessage) {
-    messages.update {
-        it + unpacked
-    }
-    messagesByID.update {
-        it + (unpacked.id to unpacked)
-    }
+fun Chat.copyWithNewMessage(unpacked: OasisMessage): Chat {
+    return copy(
+        messages = messages + unpacked,
+        messagesByID = messagesByID + (unpacked.id to unpacked)
+    )
+}
+
+fun Chat.copyWithSentMessage(unpacked: OasisMessage): Chat {
+    return copy(
+        messages = messages + unpacked,
+        messagesByID = messagesByID + (unpacked.id to unpacked),
+        replyingTo = null
+    )
+}
+
+fun Chat.copyWithReplyToMessage(rt: OasisMessage?): Chat {
+    return copy(
+        replyingTo = rt
+    )
 }

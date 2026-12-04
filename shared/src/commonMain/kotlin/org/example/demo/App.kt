@@ -155,13 +155,11 @@ fun Chat.Display(sendCallback: (OasisMessage) -> Unit) {
 
         // Header
         Text(
-            text = prettyName.collectAsStateWithLifecycle().value,
+            text = prettyName,
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(16.dp)
         )
         HorizontalDivider()
-
-        val messages = messages.collectAsStateWithLifecycle().value.reversed()
 
         // Message List
         // reverseLayout = true forces the list to start from the bottom
@@ -175,24 +173,23 @@ fun Chat.Display(sendCallback: (OasisMessage) -> Unit) {
             // so the newest message stays at the absolute bottom.
 
             // create the ui for each message
-            items(items = messages, key = { it.id }) { msg ->
+            items(items = messages.reversed(), key = { it.id }) { msg ->
                 println("working on message ${msg.id}")
 
                 msg.Display {
                     val r = it
-                    replyingTo.update { r }
+//                    replyingTo.update { r }
                 }
             }
         }
 
         // little in reply to ui box
-        val replyMsg = replyingTo.collectAsStateWithLifecycle().value
-        if (replyMsg != null) {
+        if (replyingTo != null) {
             Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                 // this is ass but works for now
                 Button(
                     onClick = {
-                        replyingTo.value = null
+//                        replyingTo = null
                     },
                     shape = MaterialTheme.shapes.medium,
                     content = { Text("❌") },
@@ -201,29 +198,24 @@ fun Chat.Display(sendCallback: (OasisMessage) -> Unit) {
                 VerticalDivider(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp)
                 )
-                replyMsg.Display(null)
+                replyingTo.Display(null)
             }
         }
 
         RenderTextBox {
-//            val whatWeWantToSend = sendBoxContent
-//            sendBoxContent = ""
-
-            val chReply = replyingTo.value
-
-            val r = if (chReply != null) ReplyToIdentifier(
-                chReply.id,
+            val r = if (replyingTo != null) ReplyToIdentifier(
+                replyingTo.id,
                 IDType.id,
-                chReply.from!!
+                replyingTo.from!!
             ) else null
 
             val bodyParts = buildList<OasisMessageBody>(2) {
-                if (chReply != null) {
+                if (replyingTo != null) {
                     add(
                         OasisMessageBody.Reply(
-                            chReply.plaintextBody,
-                            chReply.from,
-                            chReply
+                            replyingTo.plaintextBody,
+                            replyingTo.from,
+                            replyingTo
                         )
                     )
                 }
@@ -281,9 +273,8 @@ fun App(padding: Dp) {
                 // 2. Iterate directly over the chats list
                 // (Make sure to import androidx.compose.foundation.lazy.items)
                 items(items = chatList, key = { pair -> pair.first }) { (key, chat) ->
-                    val prettyName by chat.prettyName.collectAsStateWithLifecycle()
                     Text(
-                        text = prettyName,
+                        text = chat.prettyName,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { state?.openChatJid?.update { key } } // Update state on click
