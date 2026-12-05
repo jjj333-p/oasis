@@ -21,10 +21,10 @@ fun OasisMessage.Display(replyCallback: ((OasisMessage) -> Unit)?) {
 //    val replyToDisplay = repliedMessage
 
     // the message ui
-    Column(modifier = Modifier.height(IntrinsicSize.Min)) {
+    Column(modifier = Modifier) {
         Text(
             text = "$from (to $to)",
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).weight(1f)
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
 
 //        if (!nested && replyToDisplay != null) {
@@ -32,17 +32,17 @@ fun OasisMessage.Display(replyCallback: ((OasisMessage) -> Unit)?) {
 //        }
 
         Row(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.weight(1f).height(IntrinsicSize.Min)) {
+            Column(modifier = Modifier) {
                 for (bodypart in bodyParts) {
                     when (bodypart) {
                         is OasisMessageBody.Text -> Text(bodypart.text)
-                        is OasisMessageBody.Reply -> Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                        is OasisMessageBody.Reply -> Row(modifier = Modifier.fillMaxWidth()) {
                             VerticalDivider(
                                 color = Red,
                                 thickness = 2.dp,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp)
                             )
-                            Column(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
                                 Text(
                                     text = bodypart.fallbackFrom ?: "Unknown Sender",
                                 )
@@ -92,16 +92,16 @@ fun RenderTextBox(sendCallback: (String) -> Unit) {
                 .weight(1f)
 //                                .fillMaxWidth()
                 .padding(16.dp)
-                .onKeyEvent {
+                .onPreviewKeyEvent {
                     if (
                         it.type == KeyEventType.KeyUp &&
                         it.key == Key.Enter &&
                         !(it.isShiftPressed || it.isCtrlPressed)
                     ) {
                         sendTheBullshit()
-                        return@onKeyEvent true
+                        return@onPreviewKeyEvent true
                     }
-                    return@onKeyEvent false
+                    return@onPreviewKeyEvent false
                 },
             placeholder = { Text("Type a message...") }
         )
@@ -117,7 +117,7 @@ fun RenderTextBox(sendCallback: (String) -> Unit) {
 }
 
 @Composable
-fun Chat.Display(sendCallback: (String) -> Unit, setReplyCallback: (OasisMessage) -> Unit) {
+fun Chat.Display(sendCallback: (String) -> Unit, setReplyCallback: (OasisMessage?) -> Unit) {
     // "chat" ui
     Column(modifier = Modifier.fillMaxSize()) {
 
@@ -150,9 +150,7 @@ fun Chat.Display(sendCallback: (String) -> Unit, setReplyCallback: (OasisMessage
             Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                 // this is ass but works for now
                 Button(
-                    onClick = {
-//                        replyingTo = null
-                    },
+                    onClick = { setReplyCallback(null) },
                     shape = MaterialTheme.shapes.medium,
                     content = { Text("❌") },
                     enabled = true
@@ -243,9 +241,9 @@ fun App(state: AppState) {
                     },
                     setReplyCallback = {
                         val oc = openChat.copyWithReplyToMessage(it)
-                        state.chats.update {
+                        state.chats.update { cs ->
                             // openChat being nonnull relies on openChatKey being nonnull, it just cant smart cast
-                            chats + (openChatKey!! to oc)
+                            cs + (openChatKey!! to oc)
                         }
                     },
                 )
