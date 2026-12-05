@@ -9,38 +9,25 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color.Companion.Red
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.io.buffered
-import kotlinx.io.files.Path
-import kotlinx.io.files.SystemFileSystem
-import kotlinx.io.readString
-import kotlinx.serialization.json.Json
 import kotlin.uuid.Uuid
 
-val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-var appState = MutableStateFlow<AppState?>(null)
-
-fun readConfigFile(filePath: String): String {
-    val path = Path(filePath)
-
-    // Check if file exists
-    if (!SystemFileSystem.exists(path)) {
-        return "{}" // Return empty JSON or default state
-    }
-
-    // Read the entire file into a string
-    return SystemFileSystem.source(path).buffered().use { source ->
-        source.readString()
-    }
-}
+//fun readConfigFile(filePath: String): String {
+//    val path = Path(filePath)
+//
+//    // Check if file exists
+//    if (!SystemFileSystem.exists(path)) {
+//        return "{}" // Return empty JSON or default state
+//    }
+//
+//    // Read the entire file into a string
+//    return SystemFileSystem.source(path).buffered().use { source ->
+//        source.readString()
+//    }
+//}
 
 //object AppState {
 //    val openChat = MutableState
@@ -173,8 +160,8 @@ fun Chat.Display(sendCallback: (OasisMessage) -> Unit) {
             // so the newest message stays at the absolute bottom.
 
             // create the ui for each message
-            items(items = messages.reversed(), key = { it.id }) { msg ->
-                println("working on message ${msg.id}")
+            items(items = messages.asReversed(), key = { it.id }) { msg ->
+//                println("working on message ${msg.id}")
 
                 msg.Display {
                     val r = it
@@ -209,7 +196,7 @@ fun Chat.Display(sendCallback: (OasisMessage) -> Unit) {
                 replyingTo.from!!
             ) else null
 
-            val bodyParts = buildList<OasisMessageBody>(2) {
+            val bodyParts = buildList(2) {
                 if (replyingTo != null) {
                     add(
                         OasisMessageBody.Reply(
@@ -239,54 +226,63 @@ fun Chat.Display(sendCallback: (OasisMessage) -> Unit) {
     }
 }
 
+@Composable
+fun renderChatList(chatList: List<Chat>, selectCallback: (String?) -> Unit, newChatCallback: () -> Unit) {
+    // LEFT PANE: Chat List (Sidebar)
+    Surface(
+        modifier = Modifier.width(250.dp).fillMaxHeight(),
+        color = MaterialTheme.colorScheme.surfaceVariant
+    ) {
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+
+            // 1. A single item for the top button
+            item {
+                Button(
+                    onClick = newChatCallback,
+                    shape = MaterialTheme.shapes.medium,
+                    content = { Text("Send message") },
+                    enabled = true,
+                    // Added some padding so it sits nicely in the sidebar
+                    modifier = Modifier.padding(16.dp).fillMaxWidth()
+                )
+            }
+
+            // 2. Iterate directly over the chats list
+            // (Make sure to import androidx.compose.foundation.lazy.items)
+            items(items = chatList, key = { pair -> pair.jid }) { chat ->
+                Text(
+                    text = chat.prettyName,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { selectCallback(chat.jid) } // Update state on click
+                        .padding(16.dp)
+                )
+            }
+
+        }
+    }
+}
+
 
 @Composable
-fun App(padding: Dp) {
-
-    val state by appState.collectAsStateWithLifecycle()
+fun App(state: AppState) {
     var showJoinDialogue by remember { mutableStateOf(false) }
 
     // The main horizontal split
     Row(modifier = Modifier.fillMaxSize()) {
-        val chats = state?.chats?.collectAsStateWithLifecycle()?.value
-        val chatList = chats?.toList().orEmpty()
-
-        // LEFT PANE: Chat List (Sidebar)
-        Surface(
-            modifier = Modifier.width(250.dp).fillMaxHeight(),
-            color = MaterialTheme.colorScheme.surfaceVariant
-        ) {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-
-                // 1. A single item for the top button
-                item {
-                    Button(
-                        onClick = { showJoinDialogue = true },
-                        shape = MaterialTheme.shapes.medium,
-                        content = { Text("Send message") },
-                        enabled = true,
-                        // Added some padding so it sits nicely in the sidebar
-                        modifier = Modifier.padding(16.dp).fillMaxWidth()
-                    )
-                }
-
-                // 2. Iterate directly over the chats list
-                // (Make sure to import androidx.compose.foundation.lazy.items)
-                items(items = chatList, key = { pair -> pair.first }) { (key, chat) ->
-                    Text(
-                        text = chat.prettyName,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { state?.openChatJid?.update { key } } // Update state on click
-                            .padding(16.dp)
-                    )
-                }
-
-            }
+        val chats = state.chats.collectAsStateWithLifecycle().value
+        val chatList = remember(chats) {
+            chats.values.toList()
         }
 
-        val openChatKey = state?.openChatJid?.collectAsStateWithLifecycle()?.value
-        val openChat = state?.chats?.collectAsStateWithLifecycle()?.value?.get(openChatKey)
+        renderChatList(
+            chatList,
+            selectCallback = { chat -> state.openChatJid.update { chat } },
+            newChatCallback = { println("user would like to start a new chat") }
+        )
+
+        val openChatKey = state.openChatJid.collectAsStateWithLifecycle().value
+        val openChat = if (openChatKey != null) chats[openChatKey] else null
 
         // RIGHT PANE: Chat View (Messages)
         // weight(1f) tells this box to fill all remaining horizontal space
@@ -296,7 +292,7 @@ fun App(padding: Dp) {
                 Text("Select a chat to start messaging", modifier = Modifier.padding(24.dp))
             } else {
                 openChat.Display {
-                    state!!.sendMessage(it)
+                    state.sendMessage(it)
 //                    appState.value?.chats?.first()
                 }
             }
@@ -331,32 +327,5 @@ fun App(padding: Dp) {
 //        }
 //    }
 
-    val a by appState.collectAsState()
-    // runner to start account
-    LaunchedEffect(Unit) {
-        if (a != null) return@LaunchedEffect
-
-        val configPathStr = System.getProperty("oasis.config.path")
-            ?: "./config.json"
-        val config = Json.decodeFromString<Config>(readConfigFile(configPathStr))
-
-        val accounts = mapOf(
-            "Default" to Account( // TODO: account labels
-                config,
-                appScope
-            )
-        )
-
-        appState.update {
-            AppState(
-                accounts,
-                appScope
-            )
-        }
-
-        for ((_, account) in accounts) {
-            account.connect()
-        }
-    }
 
 }
