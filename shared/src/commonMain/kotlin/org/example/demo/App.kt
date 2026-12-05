@@ -136,7 +136,7 @@ fun RenderTextBox(sendCallback: (String) -> Unit) {
 }
 
 @Composable
-fun Chat.Display(sendCallback: (OasisMessage) -> Unit) {
+fun Chat.Display(sendCallback: (OasisMessage) -> Unit, setReplyCallback: (OasisMessage) -> Unit) {
     // "chat" ui
     Column(modifier = Modifier.fillMaxSize()) {
 
@@ -154,19 +154,13 @@ fun Chat.Display(sendCallback: (OasisMessage) -> Unit) {
             modifier = Modifier.weight(1f).fillMaxWidth(),
             reverseLayout = true
         ) {
-            println("redoing message list")
 
             // When using reverseLayout, feed the items in reverse order
             // so the newest message stays at the absolute bottom.
-
-            // create the ui for each message
             items(items = messages.asReversed(), key = { it.id }) { msg ->
 //                println("working on message ${msg.id}")
 
-                msg.Display {
-                    val r = it
-//                    replyingTo.update { r }
-                }
+                msg.Display(setReplyCallback)
             }
         }
 
@@ -291,10 +285,19 @@ fun App(state: AppState) {
                 // Progressive disclosure: show a placeholder until a chat is selected
                 Text("Select a chat to start messaging", modifier = Modifier.padding(24.dp))
             } else {
-                openChat.Display {
-                    state.sendMessage(it)
+                openChat.Display(
+                    sendCallback = {
+                        state.sendMessage(it)
 //                    appState.value?.chats?.first()
-                }
+                    },
+                    setReplyCallback = {
+                        val oc = openChat.copyWithReplyToMessage(it)
+                        state.chats.update {
+                            // openChat being nonnull relies on openChatKey being nonnull, it just cant smart cast
+                            chats + (openChatKey!! to oc)
+                        }
+                    },
+                )
             }
         }
     }
