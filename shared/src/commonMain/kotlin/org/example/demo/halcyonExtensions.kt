@@ -3,7 +3,6 @@ package org.example.demo
 import tigase.halcyon.core.Halcyon
 import tigase.halcyon.core.requests.RequestBuilder
 import tigase.halcyon.core.requests.modifyMessage
-import tigase.halcyon.core.xmpp.FullJID
 import tigase.halcyon.core.xmpp.JID
 import tigase.halcyon.core.xmpp.stanzas.Message
 import tigase.halcyon.core.xmpp.stanzas.MessageType

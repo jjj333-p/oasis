@@ -2,7 +2,6 @@ package org.example.demo
 
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
-import jdk.internal.net.http.frame.DataFrame
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

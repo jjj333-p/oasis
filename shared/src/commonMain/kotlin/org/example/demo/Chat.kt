@@ -1,8 +1,5 @@
 package org.example.demo
 
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
-
 // TODO make immutable class
 data class Chat(
     val jid: String,
