@@ -10,10 +10,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color.Companion.Red
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.update
-import kotlin.text.get
-import kotlin.uuid.Uuid
 
 @Composable
 fun OasisMessage.Display(replyCallback: ((OasisMessage) -> Unit)?) {
@@ -221,7 +220,10 @@ fun App(state: AppState) {
         renderChatList(
             chatList,
             selectCallback = { chat -> state.openChatJid.update { chat } },
-            newChatCallback = { println("user would like to start a new chat") }
+            newChatCallback = {
+                println("user would like to start a new chat")
+                showJoinDialogue = true
+            }
         )
 
         val openChatKey = state.openChatJid.collectAsStateWithLifecycle().value
@@ -252,32 +254,36 @@ fun App(state: AppState) {
     }
 
 
-//    if (showJoinDialogue) Dialog(onDismissRequest = { println("dismissed") }) {
-//        var joinAddr by remember { mutableStateOf("") }
-//        Surface(modifier = Modifier.fillMaxWidth()) {
-//            Column(Modifier.padding(16.dp)) {
-//                Text("Join Chat")
-//                OutlinedTextField(
-//                    value = joinAddr,
-//                    onValueChange = {
-//                        joinAddr = it
-//                    },
-//                    modifier = Modifier
-//                        .weight(1f)
-////                                .fillMaxWidth()
-//                        .padding(16.dp),
-//                    placeholder = { Text("Type a message...") }
-//                )
-//                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-//                    Button(onClick = { showJoinDialogue = false }) { Text("Cancel") }
-//                    Spacer(Modifier.width(8.dp))
-//                    Button(onClick = {
-//
-//                    }) { Text("OK") }
-//                }
-//            }
-//        }
-//    }
+    if (showJoinDialogue) Dialog(onDismissRequest = { println("dismissed"); showJoinDialogue = false }) {
+        var joinAddr by remember { mutableStateOf("") }
+        Surface(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Join Chat")
+                OutlinedTextField(
+                    value = joinAddr,
+                    onValueChange = {
+                        joinAddr = it
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    placeholder = { Text("Enter the JID you would like to message") }
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Button(onClick = { showJoinDialogue = false }) { Text("Cancel") }
+                    Spacer(Modifier.width(8.dp))
+                    Button(onClick = {
+                        state.chats.update {
+                            it + (joinAddr to Chat(joinAddr, joinAddr))
+                        }
+                        state.openChatJid.update { joinAddr }
+                        showJoinDialogue = false
+                    }) { Text("OK") }
+                }
+            }
+        }
+    }
 
 
 }
