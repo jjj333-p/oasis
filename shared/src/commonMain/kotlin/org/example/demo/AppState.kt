@@ -9,7 +9,7 @@ import tigase.halcyon.core.xmpp.stanzas.Message
 
 
 class AppState(
-    private val accounts: Map<String, Account>,
+    val accounts: Map<String, Account>,
     private val scope: CoroutineScope
 ) {
     // Standard Kotlin Map in a thread-safe StateFlow (replaces SnapshotStateMap)

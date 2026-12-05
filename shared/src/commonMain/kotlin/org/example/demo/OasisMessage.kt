@@ -2,6 +2,7 @@ package org.example.demo
 
 import tigase.halcyon.core.xmpp.stanzas.Message
 import kotlin.math.max
+import kotlin.uuid.Uuid
 
 const val ReplyNS = "urn:xmpp:reply:0"
 
@@ -155,4 +156,38 @@ fun Message.unpackToOasisMessage(accountName: String, fallbackFrom: String): Oas
         bodyParts,
         plaintextBody.toString()
     )
+}
+
+fun oasisMessageFromChat(msgBody: String, chat: Chat, from: String): OasisMessage {
+    val r = if (chat.replyingTo != null) ReplyToIdentifier(
+        chat.replyingTo.id,
+        IDType.id,
+        chat.replyingTo.from ?: from
+    ) else null
+
+    val bodyParts = buildList(2) {
+        if (chat.replyingTo != null) {
+            add(
+                OasisMessageBody.Reply(
+                    chat.replyingTo.plaintextBody,
+                    chat.replyingTo.from,
+                    chat.replyingTo
+                )
+            )
+        }
+        add(
+            OasisMessageBody.Text(msgBody)
+        )
+    }
+
+    val om = OasisMessage(
+        null,
+        chat.jid,
+        Uuid.random().toString(),
+        r,
+        bodyParts,
+        msgBody,
+    )
+
+    return om
 }

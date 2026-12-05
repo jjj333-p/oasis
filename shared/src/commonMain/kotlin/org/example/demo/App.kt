@@ -12,26 +12,8 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.update
+import kotlin.text.get
 import kotlin.uuid.Uuid
-
-
-//fun readConfigFile(filePath: String): String {
-//    val path = Path(filePath)
-//
-//    // Check if file exists
-//    if (!SystemFileSystem.exists(path)) {
-//        return "{}" // Return empty JSON or default state
-//    }
-//
-//    // Read the entire file into a string
-//    return SystemFileSystem.source(path).buffered().use { source ->
-//        source.readString()
-//    }
-//}
-
-//object AppState {
-//    val openChat = MutableState
-//}
 
 @Composable
 fun OasisMessage.Display(replyCallback: ((OasisMessage) -> Unit)?) {
@@ -136,7 +118,7 @@ fun RenderTextBox(sendCallback: (String) -> Unit) {
 }
 
 @Composable
-fun Chat.Display(sendCallback: (OasisMessage) -> Unit, setReplyCallback: (OasisMessage) -> Unit) {
+fun Chat.Display(sendCallback: (String) -> Unit, setReplyCallback: (OasisMessage) -> Unit) {
     // "chat" ui
     Column(modifier = Modifier.fillMaxSize()) {
 
@@ -183,39 +165,7 @@ fun Chat.Display(sendCallback: (OasisMessage) -> Unit, setReplyCallback: (OasisM
             }
         }
 
-        RenderTextBox {
-            val r = if (replyingTo != null) ReplyToIdentifier(
-                replyingTo.id,
-                IDType.id,
-                replyingTo.from!!
-            ) else null
-
-            val bodyParts = buildList(2) {
-                if (replyingTo != null) {
-                    add(
-                        OasisMessageBody.Reply(
-                            replyingTo.plaintextBody,
-                            replyingTo.from,
-                            replyingTo
-                        )
-                    )
-                }
-                add(
-                    OasisMessageBody.Text(it)
-                )
-            }
-
-            val om = OasisMessage(
-                null,
-                jid,
-                Uuid.random().toString(),
-                r,
-                bodyParts,
-                it
-            )
-
-            sendCallback.invoke(om)
-        }
+        RenderTextBox(sendCallback)
 
     }
 }
@@ -257,7 +207,6 @@ fun renderChatList(chatList: List<Chat>, selectCallback: (String?) -> Unit, newC
     }
 }
 
-
 @Composable
 fun App(state: AppState) {
     var showJoinDialogue by remember { mutableStateOf(false) }
@@ -287,8 +236,8 @@ fun App(state: AppState) {
             } else {
                 openChat.Display(
                     sendCallback = {
-                        state.sendMessage(it)
-//                    appState.value?.chats?.first()
+                        val om = oasisMessageFromChat(it, openChat, state.accounts["Default"]!!.userJID)
+                        state.sendMessage(om)
                     },
                     setReplyCallback = {
                         val oc = openChat.copyWithReplyToMessage(it)
