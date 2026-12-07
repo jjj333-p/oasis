@@ -12,7 +12,11 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun OasisMessage.Display(replyCallback: ((OasisMessage) -> Unit)?) {
@@ -70,16 +74,31 @@ fun OasisMessage.Display(replyCallback: ((OasisMessage) -> Unit)?) {
 }
 
 @Composable
-fun RenderTextBox(sendCallback: (String) -> Unit) {
-
+fun RenderTextBox(
+    chatJid: String,
+    initialDraft: String,
+    onSaveDraft: (String) -> Unit,
+    onSend: (String) -> Unit
+) {
 
     Row(modifier = Modifier.fillMaxWidth()) {
 
-        var sendBoxContent by remember { mutableStateOf("") }
+        var sendBoxContent by remember { mutableStateOf(initialDraft) }
+
+        LaunchedEffect(chatJid) {
+            @OptIn(FlowPreview::class)
+            snapshotFlow { sendBoxContent }
+                .drop(1) // skip the initialDraft we just loaded
+                .debounce(300.milliseconds)
+                .collect { draft -> onSaveDraft(draft) }
+        }
+
+        DisposableEffect(chatJid) { onDispose { onSaveDraft(sendBoxContent) } }
+
         fun sendTheBullshit() {
             val hold = sendBoxContent
             sendBoxContent = ""
-            sendCallback(hold)
+            onSend(hold)
         }
 
         // Input Area (Text field + Send button would go here)
@@ -94,7 +113,7 @@ fun RenderTextBox(sendCallback: (String) -> Unit) {
                 .padding(16.dp)
                 .onPreviewKeyEvent {
                     if (
-                        it.type == KeyEventType.KeyUp &&
+                        it.type == KeyEventType.KeyDown &&
                         it.key == Key.Enter &&
                         !(it.isShiftPressed || it.isCtrlPressed)
                     ) {
@@ -117,7 +136,12 @@ fun RenderTextBox(sendCallback: (String) -> Unit) {
 }
 
 @Composable
-fun Chat.Display(sendCallback: (String) -> Unit, setReplyCallback: (OasisMessage?) -> Unit) {
+fun Chat.Display(
+    initialDraft: String,
+    onSaveDraft: (String) -> Unit,
+    onSend: (String) -> Unit,
+    setReplyCallback: (OasisMessage?) -> Unit
+) {
     // "chat" ui
     Column(modifier = Modifier.fillMaxSize()) {
 
@@ -162,7 +186,12 @@ fun Chat.Display(sendCallback: (String) -> Unit, setReplyCallback: (OasisMessage
             }
         }
 
-        RenderTextBox(sendCallback)
+        RenderTextBox(
+            this@Display.jid,
+            initialDraft,
+            onSaveDraft,
+            onSend,
+        )
 
     }
 }
@@ -234,19 +263,36 @@ fun App(state: AppState) {
                 // Progressive disclosure: show a placeholder until a chat is selected
                 Text("Select a chat to start messaging", modifier = Modifier.padding(24.dp))
             } else {
-                openChat.Display(
-                    sendCallback = {
-                        val om = oasisMessageFromChat(it, openChat, state.accounts["Default"]!!.userJID)
-                        state.sendMessage(om)
-                    },
-                    setReplyCallback = {
-                        val oc = openChat.copyWithReplyToMessage(it)
-                        state.chats.update { cs ->
-                            // openChat being nonnull relies on openChatKey being nonnull, it just cant smart cast
-                            cs + (openChatKey!! to oc)
-                        }
-                    },
-                )
+                val jid = openChat.jid
+                val initialDraft = remember(jid) {
+                    state.chatDrafts.value[jid] ?: ""
+                }
+
+                key(openChat.jid) {
+                    openChat.Display(
+                        initialDraft = initialDraft,
+                        onSaveDraft = { draft: String? ->
+                            state.chatDrafts.update { current ->
+                                when {
+                                    current[jid] == draft -> current
+                                    draft.isNullOrEmpty() -> current - jid
+                                    else -> current + (jid to draft)
+                                }
+                            }
+                        },
+                        onSend = { text ->
+                            val om = oasisMessageFromChat(text, openChat, state.accounts["Default"]!!.userJID)
+                            state.sendMessage(om)
+                            state.chatDrafts.update { it - jid }
+                        },
+                        setReplyCallback = { msg ->
+                            state.chats.update { cs ->
+                                val currentChat = cs[jid] ?: return@update cs
+                                cs + (jid to currentChat.copyWithReplyToMessage(msg))
+                            }
+                        },
+                    )
+                }
             }
         }
     }
@@ -263,7 +309,7 @@ fun App(state: AppState) {
                         joinAddr = it
                     },
                     modifier = Modifier
-                        .weight(1f)
+//                        .weight(1f)
                         .fillMaxWidth()
                         .padding(16.dp),
                     placeholder = { Text("Enter the JID you would like to message") }

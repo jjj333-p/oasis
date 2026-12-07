@@ -17,6 +17,8 @@ class AppState(
 
     val openChatJid = MutableStateFlow<String?>(null)
 
+    val chatDrafts = MutableStateFlow(emptyMap<String, String>())
+
     init {
         // Listen to the account stream
         scope.launch {
