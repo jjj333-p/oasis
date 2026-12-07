@@ -4,8 +4,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color.Companion.Red
 import androidx.compose.ui.input.key.*
@@ -19,58 +21,87 @@ import kotlinx.coroutines.flow.update
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
-fun OasisMessage.Display(replyCallback: ((OasisMessage) -> Unit)?) {
-//    println("Displaying, nested = $nested")
+fun OasisMessage.Display(
+    replyCallback: ((OasisMessage) -> Unit)?
+) {
 
-//    val replyToDisplay = repliedMessage
+    val isMe = this.from == null
 
-    // the message ui
-    Column(modifier = Modifier) {
-        Text(
-            text = "$from (to $to)",
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-        )
+    val bubbleShape = RoundedCornerShape(
+        topStart = 16.dp,
+        topEnd = 16.dp,
+        bottomStart = if (isMe) 16.dp else 4.dp,
+        bottomEnd = if (isMe) 4.dp else 16.dp
+    )
 
-//        if (!nested && replyToDisplay != null) {
+    val bubbleColor = if (isMe) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
 
-//        }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = if (isMe) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Bottom
+    ) {
+        if (isMe && replyCallback != null) {
+            TextButton(onClick = { replyCallback(this@Display) }) { Text("Reply") }
+        }
 
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier) {
+        Surface(
+            shape = bubbleShape,
+            color = bubbleColor,
+            modifier = Modifier.widthIn(max = 520.dp)
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                if (!isMe) {
+                    Text(
+                        text = this@Display.from ?: "Unknown Sender",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+
                 for (bodypart in bodyParts) {
                     when (bodypart) {
-                        is OasisMessageBody.Text -> Text(bodypart.text)
-                        is OasisMessageBody.Reply -> Row(modifier = Modifier.fillMaxWidth()) {
+                        is OasisMessageBody.Text -> Text(
+                            text = bodypart.text,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        is OasisMessageBody.Reply -> Row(
+                            modifier = Modifier
+                                .padding(bottom = 4.dp)
+                                .height(IntrinsicSize.Min)
+                        ) {
                             VerticalDivider(
-                                color = Red,
+                                color = MaterialTheme.colorScheme.primary,
                                 thickness = 2.dp,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp)
+                                modifier = Modifier.padding(end = 8.dp)
                             )
-                            Column(modifier = Modifier.fillMaxWidth()) {
+                            Column {
                                 Text(
                                     text = bodypart.fallbackFrom ?: "Unknown Sender",
+                                    style = MaterialTheme.typography.labelSmall
                                 )
                                 Text(
-                                    text = bodypart.fallbackText ?: "No Fallback, TODO",
+                                    text = bodypart.fallbackText ?: "No Fallback",
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             }
                         }
                     }
                 }
             }
-            if (replyCallback != null) {
-                Button(
-                    onClick = {
-                        replyCallback(this@Display)
-                    },
-                    shape = MaterialTheme.shapes.medium,
-                    content = { Text("Reply") },
-                    enabled = true
-                )
-            }
+        }
+
+        if (!isMe && replyCallback != null) {
+            TextButton(onClick = { replyCallback(this@Display) }) { Text("Reply") }
         }
     }
-
 }
 
 @Composable
