@@ -36,9 +36,11 @@ data class ReplyToIdentifier(
 )
 
 data class OasisMessage(
+    val internalID: String,
     val from: String?,
     val to: String,
-    val id: String,
+    val id: String?,
+    val stanzaID: String?,
     val replyingTo: ReplyToIdentifier?,
     val bodyParts: List<OasisMessageBody>,
     val plaintextBody: String,
@@ -53,8 +55,12 @@ fun String.unescapeXml(): String {
         .replace("&apos;", "'")
 }
 
+fun Message.getStanzaID(): String? {
+    return getChildrenNS("stanza-id", "urn:xmpp:sid:0")?.attributes["id"]
+}
+
 // Returns the unpacked message and the ID used as an identifier
-fun Message.unpackToOasisMessage(accountName: String, fallbackFrom: String): OasisMessage {
+fun Message.unpackToOasisMessage(accountName: String, fallbackFrom: String, internalID: String): OasisMessage {
     val replyElement = this.getChildrenNS("reply", ReplyNS)
     val replyJID = replyElement?.attributes?.getValue("to")
     val replyID = replyElement?.attributes?.getValue("id")
@@ -85,7 +91,7 @@ fun Message.unpackToOasisMessage(accountName: String, fallbackFrom: String): Oas
 
         // make sure the range makes sense
         return@filter start in 0..<end && end in 1..bodyChars.size
-    // unpack to an easy to work with data structure
+        // unpack to an easy to work with data structure
     }.map {
         val forBody = it.getFirstChild("body")!!
 
@@ -149,21 +155,42 @@ fun Message.unpackToOasisMessage(accountName: String, fallbackFrom: String): Oas
 
 
     return OasisMessage(
+        internalID,
         fromJID,
         "$accountName ($toJidStr)",
-        this.id!!, //TODO
+        this.id,
+        getStanzaID(),
         if (replyID == null) null else ReplyToIdentifier(replyID, IDType.id, replyJID ?: fromJID),
         bodyParts,
         plaintextBody.toString()
     )
 }
 
-fun oasisMessageFromChat(msgBody: String, chat: Chat, from: String): OasisMessage {
-    val r = if (chat.replyingTo != null) ReplyToIdentifier(
-        chat.replyingTo.id,
-        IDType.id,
-        chat.replyingTo.from ?: from
-    ) else null
+
+fun oasisMessageFromChat(msgBody: String, chat: Chat, from: String, internalID: String): OasisMessage {
+
+
+    val r = when {
+        chat.replyingTo == null -> null
+
+        // muc is only ever stanza id, TODO muc pm
+        chat.details is ChatDetails.Muc -> {
+            if (chat.replyingTo.stanzaID != null)
+                ReplyToIdentifier(chat.replyingTo.stanzaID, IDType.stanzaID, chat.replyingTo.from ?: "${chat.jid}/")
+            else
+                null
+        }
+
+        // dms
+        chat.replyingTo.id != null -> ReplyToIdentifier(
+            chat.replyingTo.id,
+            IDType.id,
+            chat.replyingTo.from ?: from
+        )
+
+        else -> null
+    }
+
 
     val bodyParts = buildList(2) {
         if (chat.replyingTo != null) {
@@ -181,9 +208,11 @@ fun oasisMessageFromChat(msgBody: String, chat: Chat, from: String): OasisMessag
     }
 
     val om = OasisMessage(
+        internalID,
         null,
         chat.jid,
         Uuid.random().toString(),
+        null,
         r,
         bodyParts,
         msgBody,

@@ -42,11 +42,12 @@ data class Chat(
 fun Chat.copyWithNewMessage(unpacked: OasisMessage): Chat {
     return copy(
         messages = messages + unpacked,
-        messagesByID = messagesByID + (unpacked.id to unpacked)
+        messagesByID = if (unpacked.id != null) messagesByID + (unpacked.id to unpacked) else messagesByID,
     )
 }
 
 fun Chat.copyWithSentMessage(unpacked: OasisMessage): Chat {
+    if (unpacked.id == null) throw IllegalArgumentException("Sent messages must have a valid id, ideally it should match the internal one.")
     return copy(
         messages = messages + unpacked,
         messagesByID = messagesByID + (unpacked.id to unpacked),

@@ -193,7 +193,7 @@ fun Chat.Display(
 
             // When using reverseLayout, feed the items in reverse order
             // so the newest message stays at the absolute bottom.
-            items(items = messages.asReversed(), key = { it.id }) { msg ->
+            items(items = messages.asReversed(), key = { it.internalID }) { msg ->
 //                println("working on message ${msg.id}")
 
                 msg.Display(setReplyCallback)
@@ -312,7 +312,12 @@ fun App(state: AppState) {
                             }
                         },
                         onSend = { text ->
-                            val om = oasisMessageFromChat(text, openChat, state.accounts["Default"]!!.userJID)
+                            val om = oasisMessageFromChat(
+                                text,
+                                openChat,
+                                state.accounts["Default"]!!.userJID,
+                                state.generateRandomString()
+                            )
                             state.sendMessage(om)
                             state.chatDrafts.update { it - jid }
                         },

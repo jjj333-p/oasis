@@ -6,12 +6,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tigase.halcyon.core.xmpp.bareJID
 import tigase.halcyon.core.xmpp.stanzas.Message
+import tigase.halcyon.core.xmpp.stanzas.MessageType
 import tigase.halcyon.core.xmpp.toBareJID
 
 
 class AppState(
     val accounts: Map<String, Account>,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    val generateRandomString: () -> String,
 ) {
     // Standard Kotlin Map in a thread-safe StateFlow (replaces SnapshotStateMap)
     val chats = MutableStateFlow<Map<String, Chat>>(emptyMap())
@@ -38,7 +40,9 @@ class AppState(
 
         if (stanza.id == null) return
 
-        val unpacked = stanza.unpackToOasisMessage(accountName, chatJID)
+        val internalID = generateRandomString()
+
+        val unpacked = stanza.unpackToOasisMessage(accountName, chatJID, internalID)
 
         chats.update { currentChats ->
             val relevantChat = currentChats[chatJID]
@@ -48,7 +52,7 @@ class AppState(
                 jid = chatJID,
                 prettyName = chatJID, // TODO: find a pretty name to use
                 messages = listOf(unpacked),
-                messagesByID = mapOf(unpacked.id to unpacked),
+                messagesByID = if (unpacked.id != null) mapOf(unpacked.id to unpacked) else emptyMap(),
                 details = ChatDetails.Direct() // TODO: this will bite me in the ass
             )
 
@@ -59,15 +63,18 @@ class AppState(
     fun sendMessage(msg: OasisMessage) {
         val account = accounts["Default"] ?: throw IllegalStateException("Default account is null")
 
+        var type: MessageType? = null
+
         chats.update { currentChats ->
             val activeChat = currentChats[msg.to] ?: throw IllegalStateException("Message is sent but no chat is open")
+            type = if(activeChat.details is ChatDetails.Muc) MessageType.Groupchat else MessageType.Chat
             val updatedChat = activeChat.copyWithSentMessage(msg)
 
             currentChats + (msg.to to updatedChat)
         }
 
         scope.launch {
-            account.sendMessage(msg)
+            account.sendMessage(msg, type!!)
         }
     }
 

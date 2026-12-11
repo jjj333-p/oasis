@@ -13,7 +13,6 @@ import tigase.halcyon.core.builder.createHalcyon
 import tigase.halcyon.core.requests.Request
 import tigase.halcyon.core.requests.modifyPresence
 import tigase.halcyon.core.xmpp.BareJID
-import tigase.halcyon.core.xmpp.JID
 import tigase.halcyon.core.xmpp.modules.MessageReceivedEvent
 import tigase.halcyon.core.xmpp.modules.muc.MUCModule
 import tigase.halcyon.core.xmpp.stanzas.Message
@@ -62,10 +61,11 @@ class Account(
         halcyon?.connect()
     }
 
-    fun sendMessage(msg: OasisMessage): Request<Unit, Message> {
+    fun sendMessage(msg: OasisMessage, type: MessageType): Request<Unit, Message> {
+        if (msg.id == null) throw IllegalArgumentException("sent Message ID cannot be null")
         var stanzaBuilder = halcyon.PrepareMsgSkeleton(
             msg.to.toJID(),
-            MessageType.Chat, // TODO
+            type,
             msg.id
         )
 
@@ -99,7 +99,7 @@ class Account(
         scope.launch {
             this@Account.halcyon!!.modules[MUCModule::class].join(
                 roomJID = jid,
-                nickname = "Fuckass Bot",
+                nickname = "Oasis User",
                 password = null,
             ).modifyPresence {
                 status = "Running"

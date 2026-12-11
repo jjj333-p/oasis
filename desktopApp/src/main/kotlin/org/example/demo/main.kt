@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import java.util.UUID
 import kotlin.io.path.Path
 import kotlin.io.path.readText
 
@@ -24,7 +25,9 @@ fun main() {
     val config = Json.decodeFromString<Config>(readConfigFile(configPathStr))
 
     val accounts = mapOf("Default" to Account(config, appScope))
-    val appState = AppState(accounts, appScope)
+    val appState = AppState(accounts, appScope) {
+        UUID.randomUUID().toString()
+    }
 
     // Kick off network connections off the UI thread
     appScope.launch {
