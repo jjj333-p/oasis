@@ -6,6 +6,10 @@ import tigase.halcyon.core.requests.modifyMessage
 import tigase.halcyon.core.xmpp.JID
 import tigase.halcyon.core.xmpp.stanzas.Message
 import tigase.halcyon.core.xmpp.stanzas.MessageType
+import tigase.halcyon.core.xmpp.stanzas.Presence
+import tigase.halcyon.core.xmpp.stanzas.PresenceType
+import tigase.halcyon.core.xmpp.stanzas.Show
+import tigase.halcyon.core.xmpp.stanzas.presence
 
 fun RequestBuilder<Unit, Message>.AddPart(bodyAddition: String, fallbackNS: String? = null):  RequestBuilder<Unit, Message>{
     return this.modifyMessage {

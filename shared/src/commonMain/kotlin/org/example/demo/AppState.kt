@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tigase.halcyon.core.xmpp.bareJID
 import tigase.halcyon.core.xmpp.stanzas.Message
+import tigase.halcyon.core.xmpp.toBareJID
 
 
 class AppState(
@@ -47,7 +48,8 @@ class AppState(
                 jid = chatJID,
                 prettyName = chatJID, // TODO: find a pretty name to use
                 messages = listOf(unpacked),
-                messagesByID = mapOf(unpacked.id to unpacked)
+                messagesByID = mapOf(unpacked.id to unpacked),
+                details = ChatDetails.Direct() // TODO: this will bite me in the ass
             )
 
             currentChats + (chatJID to updatedChat)
@@ -67,5 +69,11 @@ class AppState(
         scope.launch {
             account.sendMessage(msg)
         }
+    }
+
+    fun joinMUC(jid: String) {
+        val account = accounts["Default"] ?: throw IllegalStateException("Default account is null")
+
+        account.joinMuc(jid.toBareJID())
     }
 }

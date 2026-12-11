@@ -9,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color.Companion.Red
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -59,7 +58,7 @@ fun OasisMessage.Display(
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 if (!isMe) {
                     Text(
-                        text = this@Display.from ?: "Unknown Sender",
+                        text = this@Display.from,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -72,6 +71,7 @@ fun OasisMessage.Display(
                             text = bodypart.text,
                             style = MaterialTheme.typography.bodyMedium
                         )
+
                         is OasisMessageBody.Reply -> Row(
                             modifier = Modifier
                                 .padding(bottom = 4.dp)
@@ -331,6 +331,7 @@ fun App(state: AppState) {
 
     if (showJoinDialogue) Dialog(onDismissRequest = { println("dismissed"); showJoinDialogue = false }) {
         var joinAddr by remember { mutableStateOf("") }
+        var isMuc by remember { mutableStateOf(false) }
         Surface(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Text("Join Chat")
@@ -345,15 +346,33 @@ fun App(state: AppState) {
                         .padding(16.dp),
                     placeholder = { Text("Enter the JID you would like to message") }
                 )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { isMuc = !isMuc },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = isMuc,
+                        onCheckedChange = { isMuc = it }
+                    )
+                    Text("Is MUC?")
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     Button(onClick = { showJoinDialogue = false }) { Text("Cancel") }
                     Spacer(Modifier.width(8.dp))
                     Button(onClick = {
                         state.chats.update {
-                            it + (joinAddr to Chat(joinAddr, joinAddr))
+                            it + (joinAddr to Chat(
+                                joinAddr, joinAddr,
+                                if (isMuc) ChatDetails.Muc(myNick = "foo") else ChatDetails.Direct()
+                            ))
                         }
                         state.openChatJid.update { joinAddr }
                         showJoinDialogue = false
+
+                        state.joinMUC(jid = joinAddr)
+
                     }) { Text("OK") }
                 }
             }

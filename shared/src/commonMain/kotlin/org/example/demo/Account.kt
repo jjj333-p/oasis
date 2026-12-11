@@ -11,10 +11,14 @@ import kotlinx.serialization.Serializable
 import tigase.halcyon.core.Halcyon
 import tigase.halcyon.core.builder.createHalcyon
 import tigase.halcyon.core.requests.Request
+import tigase.halcyon.core.requests.modifyPresence
+import tigase.halcyon.core.xmpp.BareJID
+import tigase.halcyon.core.xmpp.JID
 import tigase.halcyon.core.xmpp.modules.MessageReceivedEvent
 import tigase.halcyon.core.xmpp.modules.muc.MUCModule
 import tigase.halcyon.core.xmpp.stanzas.Message
 import tigase.halcyon.core.xmpp.stanzas.MessageType
+import tigase.halcyon.core.xmpp.stanzas.Show
 import tigase.halcyon.core.xmpp.toBareJID
 import tigase.halcyon.core.xmpp.toJID
 
@@ -89,6 +93,19 @@ class Account(
         }
 
         return stanzaBuilder.send()
+    }
+
+    fun joinMuc(jid: BareJID) {
+        scope.launch {
+            this@Account.halcyon!!.modules[MUCModule::class].join(
+                roomJID = jid,
+                nickname = "Fuckass Bot",
+                password = null,
+            ).modifyPresence {
+                status = "Running"
+                show = Show.DnD
+            }.send()
+        }
     }
 }
 

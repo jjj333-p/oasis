@@ -1,11 +1,41 @@
 package org.example.demo
 
-// TODO make immutable class
+import tigase.halcyon.core.xmpp.stanzas.Show
+
+data class PresenceInfo(
+    val show: Show, // e.g. chat, away, xa, dnd (or your own enum)
+    val status: String? = null,
+)
+
+data class MucOccupant(
+    val nick: String,
+    val presence: PresenceInfo = PresenceInfo(show = Show.Chat),
+    val role: String? = null,        // moderator, participant, visitor
+    val affiliation: String? = null, // owner, admin, member, none
+    val realJid: String? = null,     // present in non-anonymous rooms
+)
+
+sealed interface ChatDetails {
+    data class Direct(
+        // Keyed by resource name (device)
+        val resources: Map<String, PresenceInfo> = emptyMap(),
+        val activeResource: String? = null,
+    ) : ChatDetails
+
+    data class Muc(
+        val myNick: String,
+        val subject: String? = null,
+        // Keyed by resource name (occupant nick)
+        val occupants: Map<String, MucOccupant> = emptyMap(),
+    ) : ChatDetails
+}
+
 data class Chat(
     val jid: String,
     val prettyName: String,
-    var messages: List<OasisMessage> = emptyList(),
-    val messagesByID: Map<String, OasisMessage> = mapOf(),
+    val details: ChatDetails,
+    val messages: List<OasisMessage> = emptyList(), // changed from var to val
+    val messagesByID: Map<String, OasisMessage> = emptyMap(),
     val replyingTo: OasisMessage? = null,
 )
 
