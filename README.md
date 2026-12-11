@@ -2,9 +2,9 @@
 
 Oasis the XMPP based chat app
 
-The UI is still incredibly jank, but you are now able to start and participate in basic 1:1 chats with replies.
+The UI is still incredibly jank, but you are now able to start and participate in basic 1:1 and group chats with replies.
 
-![New Chat Modal](https://dl.4d2.sh/QHsHJ7aPTTed.webp) ![Message Bubbles Interface](https://dl.4d2.sh/aFPOV35tNmMt.webp)
+![New Chat Modal](https://dl.4d2.sh/R1CNddgTRUvj.webp) ![Message Bubbles Interface](https://dl.4d2.sh/aFPOV35tNmMt.webp)
 
 Send me money: [pain.agency/tip](https://pain.agency/tip)
 
