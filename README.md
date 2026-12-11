@@ -1,5 +1,6 @@
 # Oasis
-Oasis the XMPP based chat app 
+
+Oasis the XMPP based chat app
 
 The UI is still incredibly jank, but you are now able to start and participate in basic 1:1 chats with replies.
 
@@ -7,6 +8,5 @@ The UI is still incredibly jank, but you are now able to start and participate i
 
 Send me money: [pain.agency/tip](https://pain.agency/tip)
 
-Feel free to join [oasis-devel@group.pain.agency](xmpp:oasis-devel@group.pain.agency?join) 
-to discuss development, this codebase is probably not in a good state to pr against without 
-popping in and discussing 🙃
+Feel free to join [oasis-devel@group.pain.agency](xmpp:oasis-devel@group.pain.agency?join)
+to discuss development, this codebase is probably not in a good state to pr against without popping in and discussing 🙃
