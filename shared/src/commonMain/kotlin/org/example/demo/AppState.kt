@@ -38,7 +38,7 @@ class AppState(
     private fun handleIncomingStanza(accountName: String, stanza: Message) {
         val chatJID = stanza.from?.bareJID?.toString() ?: "pain.agency" // TODO: assume whatever account server is
 
-        if (stanza.id == null) return
+        if (stanza.id == null || stanza.body.isNullOrBlank()) return
 
         val internalID = generateRandomString()
 
